@@ -7,7 +7,10 @@ server.listen(Number(PORT), HOST, () => console.log(`Dmarnis client: http://loca
 
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => {
-    server.close(() => process.exit(0));
+    server.close(async () => {
+      await server.stopCounting();
+      process.exit(0);
+    });
     server.closeIdleConnections();
     setTimeout(() => process.exit(0), 10_000).unref();
   });

@@ -25,6 +25,7 @@ const routes = [
   ["/admin/articles/new", articles.edit],
   ["/admin/articles/:id", articles.edit],
   ["/admin/articles/:id/preview", articles.preview],
+  ["/admin/articles/:id/views", articles.views],
   ["/admin/trash", articles.trash],
   ["/admin/comments", comments.index],
   ["/admin/comments/:id", comments.edit],

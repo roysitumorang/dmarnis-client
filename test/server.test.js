@@ -46,9 +46,9 @@ const get = (path, options) => fetch(origin + path, { redirect: "manual", ...opt
 const post = (path, fields, headers) => get(path, { method: "POST", body: new URLSearchParams(fields), headers });
 
 // fetch() tidies addresses and headers, so odd ones go over a plain request.
-const rough = (path, headers = {}) => new Promise((resolve) => {
+const rough = (path, headers = {}, method = "GET") => new Promise((resolve) => {
   const { hostname, port } = new URL(origin);
-  http.get({ hostname, port, path, headers }, (response) => { response.resume(); resolve(response); });
+  http.request({ hostname, port, path, headers, method }, (response) => { response.resume(); resolve(response); }).end();
 });
 
 test("public pages arrive as finished, escaped HTML", async () => {
@@ -121,6 +121,13 @@ test("the API, feeds and uploads pass through, and only reading works outside th
   }
   assert.equal((await get("/rails/active_storage/direct_uploads", { method: "POST" })).status, 404);
   assert.equal((await get("/", { method: "DELETE" })).status, 405);
+});
+
+test("visitors can't make up view counts", async () => {
+  for (const path of ["/api/v1/views", "/api/v1/views/", "/api//v1/views", "//api/v1/views", "/api/v1/%76iews", "/api/v1/Views", "/api/v1/views.json", "/api/v1/x/../views"]) {
+    assert.equal((await rough(path, {}, "POST")).statusCode, 404, path);
+  }
+  assert.equal(seen.length, 0);
 });
 
 test("the admin shell only runs its own scripts", async () => {

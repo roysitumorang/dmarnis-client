@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { ApiUnavailable, createApi } from "./api.js";
 import { assetUrl, serveAsset } from "./assets.js";
 import { compress } from "./compress.js";
+import { createViewCounter } from "./views.js";
 import { html } from "../shared/html.js";
 import { renderDocument } from "../shared/page.js";
 
@@ -18,8 +19,12 @@ class BadRequest extends Error {
   }
 }
 
-export const createApp = ({ apiUrl, trustProxy = false, publicScriptSrc = "'none'" }) => {
+export const createApp = ({ apiUrl, trustProxy = false, publicScriptSrc = "'none'", sendViewsEvery }) => {
   const api = createApi(apiUrl);
+  const views = createViewCounter(async (counts) => {
+    const { status, data } = await api.call({ host: "localhost", protocol: "http", addresses: "127.0.0.1" }, "POST", "/views", { headers: { "x-dmarnis-client": "1" }, body: { views: counts } });
+    if (status >= 500) throw new ApiUnavailable(data?.error ?? `answered ${status}`);
+  }, { every: sendViewsEvery });
   const cssUrl = assetUrl("/_app/site.css");
 
   // Scripts written into articles don't run unless PUBLIC_SCRIPT_SRC allows
@@ -48,6 +53,7 @@ export const createApp = ({ apiUrl, trustProxy = false, publicScriptSrc = "'none
   const showPage = async (request, response, visitor) => {
     const page = await fetchPage(visitor, visitor.path, visitor.query);
     if (page.type === "redirect") return response.writeHead(301, { location: page.location.replace(/[^\x21-\x7e]+/g, encodeURIComponent) }).end();
+    views.count(request, page);
     return sendPage(request, response, page, { status: page.type === "error" ? 404 : 200 });
   };
 
@@ -96,6 +102,9 @@ export const createApp = ({ apiUrl, trustProxy = false, publicScriptSrc = "'none
   const route = (request, response, visitor) => {
     const { path } = visitor;
     const reading = request.method === "GET" || request.method === "HEAD";
+    if (/(^|\/)\.{1,2}(\/|$)/.test(path)) throw new BadRequest("Not found", 404);
+    // Counts come from this server alone; anyone could make them up otherwise.
+    if (/^\/+api\/+v1\/+views/i.test(path)) throw new BadRequest("Not found", 404);
     if (path.startsWith("/api/")) return api.proxy(request, response, visitor);
     if (!reading && request.method !== "POST") throw new BadRequest("Method not allowed", 405);
     if (reading && path.startsWith("/_app/")) return serveAsset(request, response, visitor);
@@ -111,7 +120,7 @@ export const createApp = ({ apiUrl, trustProxy = false, publicScriptSrc = "'none
     throw new BadRequest("Not found", 404);
   };
 
-  return http.createServer(async (request, response) => {
+  const server = http.createServer(async (request, response) => {
     try {
       await route(request, response, describeVisitor(request, trustProxy));
     } catch (error) {
@@ -122,6 +131,8 @@ export const createApp = ({ apiUrl, trustProxy = false, publicScriptSrc = "'none
       response.writeHead(status, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", connection: "close", ...(status === 503 && { "retry-after": "30" }) }).end(message);
     }
   });
+  server.stopCounting = views.stop;
+  return server;
 };
 
 const last = (value) => value?.split(",").pop().trim();
