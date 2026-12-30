@@ -13,7 +13,7 @@ export const index = async ({ query }) => {
   return {
     title: "Articles",
     body: html`
-${heading("Articles", link("/admin/trash", "Trash"), buttonLink("/admin/articles/new", "New article"))}
+${heading("Articles", buttonLink("/admin/articles/new", "New article"))}
 <form class="filters" data-form="find">
 <input type="search" name="q" value="${query.q}" placeholder="Search" aria-label="Search">
 <select name="filter" aria-label="Search in">${options([{ value: "", label: "Everything" }, { value: "title", label: "Title" }, { value: "tags", label: "Tags" }, { value: "draft", label: "Drafts only" }], query.filter)}</select>
@@ -54,7 +54,8 @@ export const edit = async ({ params: { id } }) => {
     title: id ? article.title : "New article",
     body: html`
 ${id ? heading(html`Edit article ${status(article)}`, link(`/admin/articles/${id}/preview`, "Preview"), article.url && link(article.url, "View"),
-      link(`/admin/comments?article_id=${id}`, "Comments"), link(`/admin/articles/${id}/views`, "Views"), article.can_remove && action("trash", "Move to trash", {}, { danger: true })) : heading("New article")}
+      link(`/admin/comments?article_id=${id}`, "Comments"), link(`/admin/articles/${id}/views`, "Views"),
+      state.session.site_admin && link(`/admin/history?table=articles&row_id=${id}`, "History"), article.can_remove && action("trash", "Move to trash", {}, { danger: true })) : heading("New article")}
 <div id="copies">${copies.map((copy) => html`
 <div class="flash flash-alert row-actions" data-copy="${copy.id}"><span>Unsaved copy of "${copy.title}" from ${time(copy.updated_at)}.</span>
 ${action("open", "Open it", { id: copy.id })}${action("discard", "Discard", { id: copy.id }, { danger: true, confirm: "Discard this unsaved copy?" })}</div>`)}</div>
@@ -188,23 +189,5 @@ ${month === 0 ? empty(`Nobody has opened this in the last ${days.length} days.`)
 <details><summary>Show as a table</summary><div class="scroll"><table><thead><tr><th>Day</th><th class="number">Views</th></tr></thead>
 <tbody>${days.toReversed().map(({ date, views: count }) => html`<tr><td>${day(date)}</td><td class="number">${whole(count)}</td></tr>`)}</tbody></table></div></details>`}
 <p class="muted">Counts pages opened, not different people. Known bots and anyone logged in are left out.</p>`,
-  };
-};
-
-export const trash = async ({ query }) => {
-  const page = await api.get(`/admin/trash${search(query)}`);
-  return {
-    title: "Trash",
-    body: html`
-${heading("Trash", link("/admin/articles", "Back to articles"))}
-<p class="muted">Articles here are hidden from the site. After ${page.days} days they're deleted for good, along with their comments.</p>
-${page.items.length === 0 ? empty("The trash is empty.") : list(page.items, (article) => html`
-<li><div class="grow">${article.title} <span class="muted">${article.author} · deleted ${time(article.deleted_at)} · ${plural(article.comments_count, "comment")}</span></div>
-${article.can_remove && html`<span class="row-actions">${action("restore", "Restore", { id: article.id })}${action("erase", "Delete for good", { id: article.id }, { danger: true, confirm: "Delete this article and its comments for good?" })}</span>`}</li>`)}
-${pager(page, "/admin/trash")}`,
-    actions: {
-      restore: async ({ dataset }) => { await api.patch(`/admin/trash/${dataset.id}`); flash("The article is back."); await go(`/admin/articles/${dataset.id}`); },
-      erase: async ({ dataset }) => { await api.delete(`/admin/trash/${dataset.id}`); await refresh(); },
-    },
   };
 };

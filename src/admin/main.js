@@ -12,9 +12,11 @@ import * as account from "./views/account.js";
 import * as articles from "./views/articles.js";
 import * as assets from "./views/assets.js";
 import * as comments from "./views/comments.js";
+import * as changes from "./views/history.js";
 import * as overview from "./views/overview.js";
 import * as sections from "./views/sections.js";
 import * as setup from "./views/setup.js";
+import * as trash from "./views/trash.js";
 import * as users from "./views/users.js";
 
 const routes = [
@@ -26,7 +28,8 @@ const routes = [
   ["/admin/articles/:id", articles.edit],
   ["/admin/articles/:id/preview", articles.preview],
   ["/admin/articles/:id/views", articles.views],
-  ["/admin/trash", articles.trash],
+  ["/admin/trash", trash.index],
+  ["/admin/history", changes.index],
   ["/admin/comments", comments.index],
   ["/admin/comments/:id", comments.edit],
   ["/admin/assets", assets.index],
@@ -87,12 +90,12 @@ const askToLogIn = () => {
 const NAVIGATION = [
   ["Overview", "/admin"], ["Articles", "/admin/articles"], ["Comments", "/admin/comments"], ["Assets", "/admin/assets"],
   ["Sections", "/admin/sections", "site_admin"], ["Users", "/admin/users", "site_admin"], ["Redirects", "/admin/redirects", "site_admin"],
-  ["Settings", "/admin/settings", "site_admin"], ["Sites", "/admin/sites", "global_admin"],
+  ["Settings", "/admin/settings", "site_admin"], ["History", "/admin/history", "site_admin"], ["Trash", "/admin/trash"], ["Sites", "/admin/sites", "global_admin"],
 ];
 
 const frame = (body) => {
   const { session } = state;
-  const path = location.pathname === "/admin/trash" ? "/admin/articles" : location.pathname;
+  const path = location.pathname;
   const active = (href) => href === "/admin" ? path === href : path === href || path.startsWith(`${href}/`);
   return html`
 <a class="skip" href="#main">Skip to content</a>
