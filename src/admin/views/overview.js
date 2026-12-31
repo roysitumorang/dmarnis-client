@@ -6,7 +6,7 @@ import { action, buttonLink, empty, heading, html, link, list, time } from "../u
 const VERBS = { publish: "created", edit: "edited", comment: "commented on" };
 
 export const index = async () => {
-  const { events, waiting_comments: waiting, drafts, users } = await api.get("/admin/overview");
+  const { events, waiting_comments: waiting, drafts, users, most_read: mostRead } = await api.get("/admin/overview");
   return {
     title: "Overview",
     body: html`
@@ -20,6 +20,7 @@ ${events.length === 0 ? empty("Nothing has happened yet. Write your first articl
 </section>
 <aside>
 <h2>Waiting for you</h2><p>${link("/admin/comments", plural(waiting, "comment"))} to review</p>
+<h2>Most read this week</h2>${mostRead.length === 0 ? html`<p class="muted">No views yet.</p>` : html`<ol>${mostRead.map((article) => html`<li>${link(`/admin/articles/${article.id}/views`, article.title)} <span class="muted">${plural(article.views, "view")}</span></li>`)}</ol>`}
 <h2>Drafts</h2>${drafts.length === 0 ? html`<p class="muted">No drafts.</p>` : html`<ul>${drafts.map((draft) => html`<li>${link(`/admin/articles/${draft.id}`, draft.title)}</li>`)}</ul>`}
 <h2>People</h2><p>${users.join(", ")}</p>
 <p><a href="/admin/overview.xml">Activity feed</a></p>

@@ -6,6 +6,8 @@ import { action, buttonLink, empty, heading, html, link, list, pager, status, th
 import { loadOptions, state } from "../state.js";
 import { autosave } from "../autosave.js";
 
+const whole = (number) => number.toLocaleString();
+
 export const index = async ({ query }) => {
   const [page, { sections }] = await Promise.all([api.get(`/admin/articles${search(query)}`), loadOptions()]);
   return {
@@ -16,12 +18,14 @@ ${heading("Articles", link("/admin/trash", "Trash"), buttonLink("/admin/articles
 <input type="search" name="q" value="${query.q}" placeholder="Search" aria-label="Search">
 <select name="filter" aria-label="Search in">${options([{ value: "", label: "Everything" }, { value: "title", label: "Title" }, { value: "tags", label: "Tags" }, { value: "draft", label: "Drafts only" }], query.filter)}</select>
 <select name="section" aria-label="Section">${options([{ value: "", label: "All sections" }, ...sections.map(({ id, name }) => ({ value: id, label: name }))], query.section)}</select>
+<select name="sort" aria-label="Order">${options([{ value: "", label: "Newest first" }, { value: "views", label: "Most viewed first" }], query.sort)}</select>
 <button>Find</button>
 </form>
 ${page.items.length === 0 ? empty("No articles here.") : html`<div class="scroll"><table>
-<thead><tr><th>Title</th><th>Sections</th><th>Author</th><th>Comments</th><th>Published</th></tr></thead>
+<thead><tr><th>Title</th><th>Sections</th><th>Author</th><th class="number">Views</th><th class="number">Comments</th><th>Published</th></tr></thead>
 <tbody>${page.items.map((article) => html`<tr>
 <td>${link(`/admin/articles/${article.id}`, article.title)} ${status(article)}</td><td>${article.sections.join(", ")}</td><td>${article.author}</td>
+<td class="number"><a href="/admin/articles/${article.id}/views" aria-label="${plural(article.views, "view")} of ${article.title}">${whole(article.views)}</a></td>
 <td class="number"><a href="/admin/comments?article_id=${article.id}" aria-label="${plural(article.comments_count, "comment")} on ${article.title}">${article.comments_count}</a></td>
 <td>${time(article.published_at)}</td></tr>`)}</tbody></table></div>`}
 ${pager(page, "/admin/articles", query)}`,
@@ -50,7 +54,7 @@ export const edit = async ({ params: { id } }) => {
     title: id ? article.title : "New article",
     body: html`
 ${id ? heading(html`Edit article ${status(article)}`, link(`/admin/articles/${id}/preview`, "Preview"), article.url && link(article.url, "View"),
-      link(`/admin/comments?article_id=${id}`, "Comments"), article.can_remove && action("trash", "Move to trash", {}, { danger: true })) : heading("New article")}
+      link(`/admin/comments?article_id=${id}`, "Comments"), link(`/admin/articles/${id}/views`, "Views"), article.can_remove && action("trash", "Move to trash", {}, { danger: true })) : heading("New article")}
 <div id="copies">${copies.map((copy) => html`
 <div class="flash flash-alert row-actions" data-copy="${copy.id}"><span>Unsaved copy of "${copy.title}" from ${time(copy.updated_at)}.</span>
 ${action("open", "Open it", { id: copy.id })}${action("discard", "Discard", { id: copy.id }, { danger: true, confirm: "Discard this unsaved copy?" })}</div>`)}</div>
@@ -159,6 +163,31 @@ export const preview = async ({ params: { id } }) => {
     title: `Preview of ${page.article.title}`,
     body: html`${heading("Preview", link(`/admin/articles/${id}`, "Back to editing"))}
 <iframe class="preview" sandbox title="Preview of ${page.article.title}" srcdoc="${renderDocument(page)}"></iframe>`,
+  };
+};
+
+// The bars show the shape, the largest day is labelled, every day can be pointed
+// at or tabbed to, and the table has all the numbers.
+export const views = async ({ params: { id } }) => {
+  const { title, total, days } = await api.get(`/admin/articles/${id}/views`);
+  const day = (date) => new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
+  const month = days.reduce((sum, { views: count }) => sum + count, 0);
+  const most = Math.max(...days.map(({ views: count }) => count));
+  const peak = days.findIndex(({ views: count }) => count === most);
+  return {
+    title: `Views of ${title}`,
+    body: html`${heading("Views", link(`/admin/articles/${id}`, "Back to the article"))}
+<p>${title}</p>
+<dl class="figures"><div><dt>Last ${days.length} days</dt><dd>${whole(month)}</dd></div><div><dt>All time</dt><dd>${whole(total)}</dd></div></dl>
+${month === 0 ? empty(`Nobody has opened this in the last ${days.length} days.`) : html`<figure class="chart">
+<figcaption>Views per day</figcaption>
+<div class="bars">${days.map(({ date, views: count }, index) => html`<div class="bar" tabindex="0" aria-label="${day(date)}: ${plural(count, "view")}">
+<span class="tip" aria-hidden="true">${day(date)}<strong>${whole(count)}</strong></span>${index === peak && html`<span class="peak" aria-hidden="true">${whole(count)}</span>`}<i style="height:${(100 * count / most).toFixed(1)}%"></i></div>`)}</div>
+<div class="axis" aria-hidden="true"><span>${day(days[0].date)}</span><span>${day(days[Math.floor(days.length / 2)].date)}</span><span>${day(days.at(-1).date)}</span></div>
+</figure>
+<details><summary>Show as a table</summary><div class="scroll"><table><thead><tr><th>Day</th><th class="number">Views</th></tr></thead>
+<tbody>${days.toReversed().map(({ date, views: count }) => html`<tr><td>${day(date)}</td><td class="number">${whole(count)}</td></tr>`)}</tbody></table></div></details>`}
+<p class="muted">Counts pages opened, not different people. Known bots and anyone logged in are left out.</p>`,
   };
 };
 

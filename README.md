@@ -28,6 +28,8 @@ Visitors reach this server, usually through a proxy that handles HTTPS. This ser
 
     visitor → HTTPS proxy → dmarnis-client → Dmarnis API
 
+The server counts article views and sends them to the API every five seconds. It sets no cookies, stores no addresses, and leaves out known bots and anyone logged in.
+
 Everything shares one domain, so the login cookie needs no cross-site access. `/api`, feeds, `sitemap.xml`, `robots.txt` and uploads are passed through. `/up` answers health checks.
 
 ## Where things are
